@@ -1,0 +1,5 @@
+FROM face-age
+COPY app.py /app/app.py
+COPY MiVOLO/mivolo /app/MiVOLO/mivolo
+RUN  pip install -e /app/MiVOLO
+#put your commands here e.g. RUN pip install ...

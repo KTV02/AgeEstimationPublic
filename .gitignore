@@ -1,0 +1,15 @@
+__pycache__/
+
+*.xopp
+*.mp3
+*.wav
+*.env
+
+face/models/mivolo_imbd.pth.tar
+face/models/yolov8x_person_face.pt
+newGait/densepose/docker/model_final_d366fa.pkl
+DensePose_ResNet50_FPN_s1x.pkl
+model_final_b275ba.pkl
+/newGait/frames_out
+newGait/.DS_Store
+/code

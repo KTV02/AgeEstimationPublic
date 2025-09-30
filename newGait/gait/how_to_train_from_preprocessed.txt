@@ -1,0 +1,13 @@
+docker run --gpus all -it --rm \
+  --network host \
+  -v "$PWD":/workspace -w /workspace \
+  tensorflow/tensorflow:2.20.0-gpu \
+  bash -lc 'pip install -U pip && \
+            pip install tensorflow-hub scikit-learn xgboost pandas joblib opencv-python-headless==4.10.0.84 && \
+            python /workspace/train_from_preprocessed.py \
+              --data_root /workspace/results/preprocessed \
+              --labels_csv /workspace/labels.csv \
+              --save_dir /workspace/results_direct \
+              --modalities silhouette,gmflow,densepose \
+              --use_alphapose'
+

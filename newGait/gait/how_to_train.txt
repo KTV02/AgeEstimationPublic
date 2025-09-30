@@ -1,0 +1,16 @@
+# This folder should include subfolders for every video
+# (e.g. patient_001, patient_002) that each contain exactly 1 person
+#also include a labels.csv file with ground truths (see example file)
+
+# Start the docker-compose project
+#RUN:
+docker run --gpus all -it --rm \
+  --network host \
+  -v "$PWD":/workspace -w /workspace \
+  tensorflow/tensorflow:2.20.0-gpu \
+  bash -lc 'pip install -U pip && \
+            pip install tensorflow-hub scikit-learn xgboost pandas requests opencv-python-headless joblib && \
+            python /workspace/new_multimodal_training_script.py \
+              --videos_dir /workspace \
+              --labels_csv /workspace/labels.csv \
+              --save_dir /workspace/results'

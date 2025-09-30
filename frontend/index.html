@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Multimodal Age Estimator</title>
+  <script src="https://cdn.jsdelivr.net/npm/vue@2.6.14/dist/vue.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <style>
+    body { font-family: Arial; padding: 20px; background: #fafafa; }
+    input, button { margin-top: 10px; }
+
+    .person-result {
+      background: white;
+      padding: 20px;
+      margin-top: 30px;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .section-title {
+      font-weight: bold;
+      margin-top: 10px;
+      margin-bottom: 5px;
+      font-size: 16px;
+    }
+
+    .gender-bar {
+      width: 100%;
+      display: flex;
+      height: 20px;
+      margin: 6px 0 12px 0;
+    }
+
+    .gender-bar > div {
+      height: 100%;
+      text-align: center;
+      color: white;
+      font-size: 12px;
+      line-height: 20px;
+    }
+
+    .images img {
+      max-height: 140px;
+      margin-right: 10px;
+      border-radius: 6px;
+      border: 1px solid #aaa;
+    }
+
+    .modality-table {
+      width: 100%;
+      margin-top: 10px;
+      border-collapse: collapse;
+    }
+
+    .modality-table td, .modality-table th {
+      padding: 6px 10px;
+      border-bottom: 1px solid #ccc;
+    }
+
+    .modality-table th {
+      text-align: left;
+      background: #f4f4f4;
+    }
+
+    .modality-table + .modality-table { 
+      border-left: 3px solid #e6e6e6; 
+      padding-left: 10px;
+    }
+
+
+
+    .top-right-logo {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      height: 150px;  
+      z-index: 1000;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <h2> Upload a Video for Age & Gender Estimation</h2>
+
+    <img src="logo.png" alt="Logo" class="top-right-logo">
+
+    <input type="file" @change="handleFileUpload" accept="video/*" />
+    <button @click="submitVideo" :disabled="!video">Upload & Process</button>
+    <label>
+      <input type="checkbox" v-model="skipGait"> No walking persons in this video
+    </label>
+
+    <div v-if="loading">⏳ Processing video... please wait</div>
+
+    <div v-if="results.length > 0">
+      <h3>✅ Results:</h3>
+      <div v-for="(person, idx) in results" :key="idx" class="person-result">
+        <div><strong>Person {{ person.ID }}</strong></div>
+
+        <!-- Frame preview -->
+        <div v-if="person.frame_path">
+          <img :src="person.frame_path" alt="Representative Frame" class="main-frame" />
+        </div>
+
+        <!-- Final Prediction -->
+        <div class="section-title">Final Prediction</div>
+        <div>Age: <strong>{{ person.ensemble_result.final_age?.toFixed(1) || '–' }}</strong> years</div>
+
+        <div v-if="person.ensemble_result.combined_gender" class="gender-bar">
+          <div v-if="'male' in person.ensemble_result.combined_gender" :style="barStyle(person.ensemble_result.combined_gender.male, 'deepskyblue')">
+            {{ (person.ensemble_result.combined_gender.male * 100).toFixed(0) }}% Male
+          </div>
+          <div v-if="'female' in person.ensemble_result.combined_gender" :style="barStyle(person.ensemble_result.combined_gender.female, 'hotpink')">
+            {{ (person.ensemble_result.combined_gender.female * 100).toFixed(0) }}% Female
+          </div>
+          <div v-if="'child' in person.ensemble_result.combined_gender" :style="barStyle(person.ensemble_result.combined_gender.child || 0, 'goldenrod')">
+            {{ ((person.ensemble_result.combined_gender.child || 0) * 100).toFixed(0) }}% Child
+          </div>
+        </div>
+
+        <!-- Predictions by Modality -->
+        <div class="section-title">Predictions by Modality</div>
+        <table class="modality-table">
+          <tr><th>Modality</th><th>Predicted Age</th><th></th></tr>
+        
+          <!-- Face -->
+          <tr>
+            <td>Face</td>
+            <td>{{ getPred(person, 'face') }}</td>
+            <td></td>
+          </tr>
+        
+          <!-- Voice -->
+          <tr>
+            <td>Voice</td>
+            <td>{{ getPred(person, 'voice') }}</td>
+            <td></td>
+          </tr>
+        
+          <!-- Gait (fused) + toggle -->
+          <tr>
+            <td>Gait (fused)</td>
+            <td>{{ getPred(person, 'gait_fused') }}</td>
+            <td>
+              <button @click="person._showGaitDetails = !person._showGaitDetails" style="padding:4px 8px;">
+                {{ person._showGaitDetails ? 'Hide details' : 'Show details' }}
+              </button>
+            </td>
+          </tr>
+        </table>
+        
+        <!-- Gait submodalities (collapsible) -->
+        <table class="modality-table" v-if="person._showGaitDetails" style="margin-top:6px; width:95%; margin-left:20px;">
+          <tr><th>Gait sub-modality</th><th>Predicted Age</th></tr>
+          <tr v-for="row in gaitDetails(person)" :key="row.key">
+            <td>{{ row.label }}</td>
+            <td>{{ row.value }}</td>
+          </tr>
+        </table>
+
+        <!-- Sample Images -->
+        <div class="section-title">Sample Feature Images</div>
+        <div class="images">
+          <img v-for="(img, i) in person.sample_images" :src="img" :alt="'Sample image ' + (i + 1)" :key="i" />
+        </div>
+      </div>
+    </div>
+
+    <div v-if="error" style="color: red; margin-top: 20px;">
+      {{ error }}
+    </div>
+  </div>
+
+  <script>
+    new Vue({
+      el: '#app',
+      data: {
+        video: null,
+        results: [],
+        loading: false,
+        error: '',
+        skipGait: false 
+      },
+      methods: {
+
+
+        fmt(v) {
+          return (v === null || v === undefined || Number.isNaN(v)) ? '–' : Number(v).toFixed(1);
+        },
+      
+        // Read a modality from person.modality_predictions safely
+        getPred(person, key) {
+          const mp = person.modality_predictions || {};
+          return this.fmt(mp[key]);
+        },
+      
+        // Build the gait submodalities list that actually exist
+        gaitDetails(person) {
+          const mp = person.modality_predictions || {};
+          const mapping = [
+            { key: 'gait_silhouette', label: 'Silhouette' },
+            { key: 'gait_gmflow',     label: 'Optical Flow (GMFlow)' },
+            { key: 'gait_densepose',  label: 'DensePose' },
+            { key: 'gait_alphapose',  label: 'AlphaPose' },
+          ];
+          return mapping
+            .filter(m => mp[m.key] !== undefined && mp[m.key] !== null && !Number.isNaN(mp[m.key]))
+            .map(m => ({ key: m.key, label: m.label, value: this.fmt(mp[m.key]) }));
+        },
+
+
+
+        
+        handleFileUpload(event) {
+          this.video = event.target.files[0];
+        },
+        async loadImage(path) {
+          try {
+            const response = await axios.get(`http://localhost:8003/getimage`, {
+              params: { path }
+            });
+            if (response.data.success) {
+              const base64 = response.data.image;
+              return `data:image/png;base64,${base64}`;
+            } else {
+              return null;
+            }
+          } catch (err) {
+            console.error("Error loading image:", err);
+            return null;
+          }
+        },
+
+        async submitVideo() {
+          if (!this.video) return;
+
+          this.loading = true;
+          this.error = '';
+          this.results = [];
+
+          const formData = new FormData();
+          formData.append("video", this.video);
+          formData.append("skip_gait", this.skipGait ? "1" : "0");
+
+
+          try {
+            const response = await axios.post("http://localhost:8003/process", formData, {
+              headers: { 'Content-Type': 'multipart/form-data' }
+            });
+
+            this.results = await Promise.all(
+              response.data.results.map(async person => {
+                // normalize: ensure modality_predictions exists and pull legacy fields
+                person.modality_predictions = person.modality_predictions || {};
+            
+                // Legacy → unified map
+                if (person.face_age?.age?.rounded !== undefined) {
+                  person.modality_predictions.face = Number(person.face_age.age.rounded);
+                }
+                if (typeof person.voice_age === 'number') {
+                  person.modality_predictions.voice = Number(person.voice_age);
+                }
+                if (typeof person.gait_age === 'number') {
+                  // keep as fused (top level)
+                  person.modality_predictions.gait_fused = Number(person.gait_age);
+                }
+            
+                // default collapsed state
+                person._showGaitDetails = false;
+            
+                // Convert sample images + frame to base64 
+                person.sample_images = await Promise.all(person.sample_images.map(async path => {
+                  const image = await this.loadImage(path.replace(/^\/static\//, ""));
+                  return image;
+                }));
+                if (person.frame_path) {
+                  const image = await this.loadImage(person.frame_path.replace(/^\/static\//, ""));
+                  person.frame_path = image;
+                }
+                return person;
+              })
+            );
+
+          } catch (err) {
+            console.error(err);
+            this.error = "Processing failed. Please check the backend logs.";
+          } finally {
+            this.loading = false;
+          }
+        },
+        barStyle(fraction, color) {
+          return {
+            background: color,
+            width: (fraction * 100) + '%'
+          };
+        },
+        capitalize(word) {
+          return word.charAt(0).toUpperCase() + word.slice(1);
+        }
+      }
+    });
+  </script>
+</body>
+</html>

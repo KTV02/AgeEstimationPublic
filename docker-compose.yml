@@ -1,0 +1,111 @@
+version: "3.9"
+
+# ----------------------- shared settings ----------------------- #
+x-gpu: &gpu
+  runtime: nvidia
+  environment:
+    - NVIDIA_VISIBLE_DEVICES=all          # expose every GPU
+    - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+
+networks:
+  age-net:
+    driver: bridge
+
+services:
+
+
+
+# ───────────────────────────── FRONTEND ───────────────────────────── #
+
+  frontend:
+    container_name: frontend
+    build: ./frontend         
+    ports:
+      - "8080:80"             
+    networks: [age-net]
+    depends_on:
+      - feature-extraction
+
+      
+# ─────────────────────────── MODELS ─────────────────────────── #
+
+  voice-age:
+    container_name: voice-age
+    build: ./voice         
+    <<: *gpu
+    ports:
+      - "8001:8001"        
+    networks: [age-net]
+
+  face-age:
+    container_name: face-age
+    build: ./face           
+    <<: *gpu
+    ports:
+      - "8000:8000"
+    networks: [age-net]
+
+  gait-age:
+    container_name: gait-age
+    build: ./newGait/gait           
+    <<: *gpu
+    ports:
+      - "8005:8005"
+    networks: [age-net]
+    command: uvicorn app:app --host 0.0.0.0 --port 8005
+
+  # ──────────────── XGBOOST ENSEMBLE META-MODEL ──────────────── #
+
+  xgb:
+    container_name: xgboost-container
+    build: ./XGBoost       
+    ports:
+      - "8007:8007"
+    networks: [age-net]
+
+# ─────────────────────── FEATURE EXTRACTION ─────────────────── #
+
+  feature-extraction:
+    container_name: feature-extraction
+    build: ./features     
+    # needed by pyannote.audio
+    environment:
+      - HF_TOKEN=${HF_TOKEN:-***REMOVED-HF-TOKEN***}
+      # forward any proxy / timezone etc. if required
+    depends_on:
+      - voice-age
+      - face-age
+      - gait-age
+    ports:
+      - "8003:8003"
+    networks: [age-net]
+    volumes:
+      - ../CelebV-HQ/downloaded_celebvhq/features:/Celeb/in
+      - ../CelebV-HQ/output:/data/temp
+
+
+  gmyolo:
+    container_name: gmyolo
+    build: ./newGait/gmyolo    
+    <<: *gpu
+    ports:
+      - "8009:8009"     
+    networks: [age-net]
+
+  densepose:
+    container_name: densepose
+    build: ./newGait/densepose/cudafix
+    <<: *gpu
+    ports:
+      - "8008:8008"
+    networks: [age-net]
+
+
+  alphapose:
+    container_name: alphapose
+    build: ./newGait/alphapose    #
+    <<: *gpu                      # GPU acceleration
+    ports:
+      - "8010:8010"               
+    networks: [age-net]
+

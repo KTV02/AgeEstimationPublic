@@ -1,0 +1,2 @@
+FROM xgb
+COPY app.py /app/app.py

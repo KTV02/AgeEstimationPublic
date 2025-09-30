@@ -1,0 +1,13 @@
+numpy
+scikit-learn
+xgboost
+matplotlib
+joblib
+pandas
+docopt
+fastapi
+pydantic
+typing
+uvicorn
+fastapi
+python-multipart
