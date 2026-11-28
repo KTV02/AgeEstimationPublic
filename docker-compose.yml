@@ -70,7 +70,7 @@ services:
     build: ./features     
     # needed by pyannote.audio
     environment:
-      - HF_TOKEN=${HF_TOKEN:-***REMOVED-HF-TOKEN***}
+      - HF_TOKEN=${HF_TOKEN:-}
       # forward any proxy / timezone etc. if required
     depends_on:
       - voice-age
