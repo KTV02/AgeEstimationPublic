@@ -202,3 +202,9 @@ curl -X POST http://localhost:8010/infer \
 - Improve gait training with larger, uncensored RGB datasets.
 - Refine ensemble learning once better multimodal data exists.
 - Extend explainability methods across all modalities.
+
+---
+
+##  License
+
+The project's own code is released under the [MIT License](LICENSE). The bundled third-party components, such as MiVOLO, Health&Gait (GPL-3.0), AlphaPose, DensePose, GMFlow, the Ultralytics YOLO weights and the Wav2Vec2 model, keep their own licenses.
