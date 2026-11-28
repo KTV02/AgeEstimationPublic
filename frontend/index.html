@@ -216,7 +216,7 @@
         },
         async loadImage(path) {
           try {
-            const response = await axios.get(`http://localhost:8003/getimage`, {
+            const response = await axios.get(`http://${window.location.hostname}:8003/getimage`, {
               params: { path }
             });
             if (response.data.success) {
@@ -244,7 +244,7 @@
 
 
           try {
-            const response = await axios.post("http://localhost:8003/process", formData, {
+            const response = await axios.post(`http://${window.location.hostname}:8003/process`, formData, {
               headers: { 'Content-Type': 'multipart/form-data' }
             });
 
